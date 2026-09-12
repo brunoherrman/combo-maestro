@@ -10,14 +10,16 @@ O Orquestrador Maestro já entrega o combo `spec + worklog + verify + handoff + 
 
 | Lacuna | O que o combo-maestro adiciona |
 |---|---|
-| **Delegação de braçal cheap-tier (human-in-the-loop)** | Regra + broker: ao detectar trabalho mecânico verificável e volumoso, o agente **pergunta ao maestro antes** de delegar (delegar ao Haiku? outro modelo? inline?) — sistema propõe, você aprova. Com OK, cai no tier barato do **mesmo CLI** (Claude→Haiku, Codex→gpt-5.4-mini, Gemini→Flash), sempre por **assinatura, nunca API**. |
+| **Delegação de braçal cheap-tier (human-in-the-loop)** | Regra + broker: ao detectar trabalho mecânico verificável e volumoso, o agente **pergunta ao maestro antes** de delegar (delegar ao Haiku? outro modelo? inline?) — sistema propõe, você aprova. Com OK, cai no tier barato do **mesmo CLI** (Claude→Haiku, Codex→gpt-5.4-mini, Gemini→Flash), sempre por **assinatura, nunca API**. Roteado por **classe de risco** (alinhado ao `riskClasses` do núcleo): só `trivial`/`local` são delegáveis; `structural`/`integration`/`security-compliance`/`domain-critical` **nunca**. |
+| **Update atômico do núcleo** | `orquestrador-maestro install`/`update` regenera `rules.md`/`hooks.md` do template e **apaga os blocos COMBO** (confirmado no 0.3.5). `combo-maestro update` faz o ritual num comando: reaplica o núcleo → reinjeta os blocos → roda os dois `verify`. Regra que não depende de você lembrar. |
+| **compact-worklog newest-first** | O `compact-worklog` do núcleo assume worklog **newest-last** e corrompe o WORKLOG **newest-first** do combo (arquiva a entrada errada, estraga o HANDOFF). `combo-maestro compact-worklog` detecta a ordem pelas datas, arquiva as **mais velhas** e **não toca no HANDOFF**. |
 | **Curadoria human-in-the-loop** | `curate` separa o worklog em baldes e mostra o texto literal das cinzas para decisão humana. |
 | **Stale-process gate** | `stale-check` falha se o processo ou servidor rodando ficou velho em relação à fonte. |
 | **Economia de turnos** | Regra dura contra o gasto que mais dói na prática: reingestão de contexto por turno. |
 | **Cold start auto-suficiente** | Regra global de session-start e injeção de entrypoint compacto no sub frio. |
 | **Harvest de transcripts → memory do core** | O core 0.2.0 trouxe `memory` nativo, mas não colhe conhecimento dos transcripts de sessão. `memory harvest` lê os transcripts do Claude Code, extrai turnos com sinal durável (correção, decisão, fix), redige dados pessoais e **alimenta o `orquestrador-maestro memory record`** do core. Human-in-the-loop, sem LLM/API. |
 
-Conferido contra o núcleo **0.2.4**: `rules.md`, `hooks.md`, `maestro.md` e `PERSISTENCE.md` não têm nenhuma ocorrência de tier barato, subagent, stale/fingerprint, anti-poll ou read-once/batch.
+Conferido contra o núcleo **0.3.5**: `rules.md`, `hooks.md`, `maestro.md` e `PERSISTENCE.md` não têm nenhuma ocorrência de tier barato, subagent, stale/fingerprint, anti-poll ou read-once/batch.
 
 > **`stale-check` vs `workflow-state` do núcleo (0.1.21+).** O núcleo passou a trazer `workflow-lock`/`workflow-state` (digest SHA-256 de artefato, drift bloqueia ops). Escopos **diferentes e complementares**: `workflow-state` guarda o digest de um artefato/lock; `stale-check` do combo compara um **processo ou servidor rodando** (que carregou a fonte em memória, ex.: MCP server) contra a fonte em disco. Enquanto o núcleo não cobrir o processo-em-RAM, `stale-check` fica.
 
@@ -38,7 +40,7 @@ Princípio comum: **regras boas não podem depender de você lembrar**.
 
 ## Requisitos
 
-- **Orquestrador Maestro instalado** (testado contra o núcleo **0.2.4**)
+- **Orquestrador Maestro instalado** (testado contra o núcleo **0.3.5**)
   ```bash
   npm install -g @iapro/orquestrador-maestro-cli
   orquestrador-maestro install
@@ -47,12 +49,20 @@ Princípio comum: **regras boas não podem depender de você lembrar**.
 
 ## Compatibilidade com o núcleo
 
-Reinstalar ou atualizar o núcleo **regenera** `rules.md` e `hooks.md` e apaga os blocos COMBO. Depois de qualquer `orquestrador-maestro install` ou `update`, rode:
+Reinstalar ou atualizar o núcleo **regenera** `rules.md` e `hooks.md` e apaga os blocos COMBO (confirmado até o **0.3.5**). O jeito de um comando só — reaplica o núcleo, reinjeta os blocos e roda os dois `verify`:
+
+```bash
+combo-maestro update
+```
+
+Se preferir o passo manual (ex.: você já rodou o `orquestrador-maestro install`), o equivalente é:
 
 ```bash
 combo-maestro install
 combo-maestro verify
 ```
+
+O `npm install -g @iapro/orquestrador-maestro-cli@latest` continua sendo sua chamada; o `update` só avisa se a versão instalada estiver atrás do npm e cuida da reinjeção.
 
 A partir do núcleo 0.1.12, `orquestrador-maestro verify` recusa um `hooks.md` acima de **80 linhas**. O bloco COMBO divide esse orçamento com o núcleo, então ele é mantido curto de propósito. `combo-maestro install` avisa e `combo-maestro verify` falha se o limite estourar — corrija encurtando `templates/bracal-curation.hooks.md`, não o arquivo instalado.
 
@@ -98,9 +108,11 @@ Só o conteúdo entre os marcadores é escrito, atualizado ou removido.
 
 ```text
 combo-maestro install               # injeta os blocos COMBO no .orquestrador
+combo-maestro update                # reaplica o núcleo + reinjeta os blocos + verify (atômico)
 combo-maestro uninstall             # remove os blocos
 combo-maestro verify                # confere que os blocos estão presentes
 
+combo-maestro compact-worklog --project-path PATH [--keep N] [--dry-run]
 combo-maestro curate      --project-path PATH [--keep N] [--apply]
 combo-maestro stale-check --project-path PATH --watch DIR [--update]
 
@@ -117,7 +129,7 @@ combo-maestro log             [--lines N]
 
 ## Memory harvest (bridge para o memory nativo do core)
 
-O núcleo **0.2.4** trouxe `memory` nativo (`orquestrador-maestro memory record|search|show|timeline|promote|stats`), per-repositório e git-integrado. **O combo não duplica isso** — a camada de store/recall/lint própria (BM25, edges) foi **aposentada** para não criar fonte dupla de verdade.
+O núcleo **0.3.5** trouxe `memory` nativo (`orquestrador-maestro memory record|search|show|timeline|promote|stats`), per-repositório e git-integrado. **O combo não duplica isso** — a camada de store/recall/lint própria (BM25, edges) foi **aposentada** para não criar fonte dupla de verdade.
 
 O que o memory do core **não** faz é colher conhecimento dos **transcripts de sessão**. É só isso que o combo mantém:
 

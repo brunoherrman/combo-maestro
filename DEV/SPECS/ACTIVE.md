@@ -87,6 +87,13 @@ fora; **store global** com recall limitado; **spec primeiro**, codigo numa rodad
 - Publicar 0.11.0 no npm: NAO agora (segue link global local).
 - Semear o store real: NAO agora (`~/.orquestrador/memory/` fica vazio ate decisao de promocao).
 
+## Structural Prevention
+
+- Change class: **integration** (combo consome a API `memory` do core; a fronteira e o ponto de recorrencia).
+- Recorrencia tratada: `src/memory.js` (3 entradas de worklog) — ver `DEV/REPEATED_FAILURES.md`.
+- Ajuste estrutural que previne recorrencia: **bridge** — o core e dono unico do store; combo nao reimplementa store/index/recall/link, mantendo so `memory harvest` (colheita cross-sessao que o core nao faz). Enquanto essa regra valer, uma mudanca de API do core nao volta a churnar `memory.js`: harvest chama `orquestrador-maestro memory record` por contrato estavel, sem tocar layout de store.
+- Regra de guarda: qualquer nova feature de memoria no combo entra por `harvest`/colheita ou por um comando do core, nunca por um store paralelo.
+
 ## Status
 
 - State: FTS aposentada; substituida por `memory harvest` bridge -> core 0.2.0 memory. Verde (12/12). combo 0.12.0.

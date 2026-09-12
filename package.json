@@ -1,7 +1,7 @@
 {
   "name": "@brunoherrman/combo-maestro",
-  "version": "0.12.0",
-  "description": "Complemento do Orquestrador Maestro: delegacao de bracal cheap-tier, curadoria de worklog human-in-the-loop, stale-process gate e memory harvest (colhe transcripts de sessao -> memory record nativo do core 0.2.0). Aditivo e marcado; auto-aposenta quando o nucleo absorver.",
+  "version": "0.13.0",
+  "description": "Complemento do Orquestrador Maestro: delegacao de bracal cheap-tier (por classe de risco), curadoria de worklog human-in-the-loop, stale-process gate, memory harvest (colhe transcripts -> memory record nativo do core), update atomico (reaplica nucleo + reinjeta blocos) e compact-worklog newest-first-aware. Aditivo e marcado; auto-aposenta quando o nucleo absorver.",
   "bin": {
     "combo-maestro": "bin/combo-maestro.js"
   },

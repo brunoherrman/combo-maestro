@@ -1,5 +1,29 @@
 # WORKLOG
 
+## 2026-09-10 - 5 melhorias destravadas pelo core 0.3.x (combo 0.13.0)
+
+- Spec: "faca tudo" — aproveitar o surface novo do 0.3.x no combo
+- #3 delegacao por CLASSE DE RISCO: `templates/bracal-delegation.rules.md` ganhou filtro 0 alinhado ao `riskClasses` do core (so trivial/local sao delegaveis; structural/integration/security-compliance/domain-critical NUNCA). Reinjetado no rules.md instalado (grep confirma)
+- #1 (pivot) `combo-maestro update` (`src/update.js`): descobri que o registry de targets do core e ENUM FECHADO (codex/claude/.../grok) — combo NAO pode virar target proprio, entao "combo-as-target" p/ sobreviver ao wipe e inviavel. Pivot: wrapper atomico que roda `orquestrador-maestro install` -> `combo-maestro install` (reinjeta) -> ambos verify, num comando. Mata o footgun do ritual manual. npm update fica com o usuario (so avisa se stale via `version --check`). Smoke real: exit 0, blocos reinjetados, verifies passam
+- #4 `combo-maestro compact-worklog` (`src/compact.js`): o compact do core assume newest-LAST e corrompe o WORKLOG newest-FIRST do combo (foi o que quebrou o HANDOFF na sessao anterior). Wrapper detecta ordem pelas datas, arquiva as VELHAS e NAO toca no HANDOFF. `planCompaction` puro/testado nas duas ordens. Dry-run no DEV real detectou newest-first + no-op correto
+- #2 audit consome `version --check`: `src/audit.js` mostra versao do nucleo (instalada vs latest) e sugere `combo-maestro update` se stale. Bridge JSON-RPC responde (`bridge --stdio`, protocolo v1) mas metodos alem do initialize exigem o runtime service ativo -> ficou como roadmap, nao dependencia
+- #5 reauditoria stale-check vs Runtime 0.3.x: grep nos contratos do core = ZERO cobertura de processo-em-RAM/fingerprint; so `workflow-lock/state` (digest de artefato). stale-check CONTINUA combo-only, sem auto-aposentadoria
+- Diagnostico paralelo (Codex lento): NAO e o orquestrador. Telemetria do core = desabilitada; contrato lido e minusculo (rules 180, AGENTS 64) e nao mudou. Causa provavel = bloat do proprio `~/.codex`: `thread_history_1.sqlite` **2.1GB** + `logs_2.sqlite` **1.0GB** + `.codex-global-state.json.tmp-*` orfaos. "luna->sol" ainda a esclarecer com o maestro
+- Verified: `npm test` **22/22**; `node --check` nos 3 arquivos; smoke real do `update` (exit 0) e do `compact-worklog --dry-run`; riskClasses no rules.md instalado; blocos 1/1, hooks 76/80
+- Risks: `update` roda `orquestrador-maestro install` (regenera 17 targets, ~pesado) — por design, comando explicito; bridge-para-audit adiado ate runtime service
+- Next context: esclarecer luna/sol + limpar bloat do ~/.codex (comando de cleanup do Codex, nao apagar cego); considerar bridge no audit quando runtime rodar; publicar 0.13.0 quando quiser
+
+## 2026-09-10 - core 0.3.3 (upgrade + sync + arch-first adotado)
+
+- Spec: nova atualizacao do nucleo (pedido do maestro) — 0.2.4 -> 0.3.3, ver diffs e sincronizar o combo
+- Nucleo: `npm install -g @iapro/...@0.3.3` + `orquestrador-maestro install`. Backup automatico do core + backups manuais `rules.md.bak-combo-0.2.4`/`hooks.md.bak-combo-0.2.4`
+- Delta 0.2.4->0.3.3: (0.3.0) sistema de targets/ownership `install-state.json` (sha256, installedBy) + Runtime/bridge JSON-RPC (`bridge --stdio`: runs/verification/providers/artifacts/terminals) + TUI/VSCode + telemetria opt-in HTTPS (OFF default) + dep nova `@xterm/headless`; (0.3.3) **Architecture First gate por classe de risco** (riskClasses trivial/local/structural/integration/security-compliance/domain-critical; alto risco -> deep-interview+preflight+adr; `check-dev-gates --architectural`; `check-recurrence`->REPEATED_FAILURES.md; ACTIVE.md ganha `## Structural Prevention`); (0.2.7) `version --check`; (0.2.8) fix lock de memory EPERM/EACCES no Windows
+- **Gotcha CONFIRMADO ainda vivo**: `orquestrador-maestro install` APAGA os blocos COMBO de rules.md/hooks.md (regenera do template). Medido: 1/1 -> 0/0 apos install -> 1/1 apos `combo-maestro install`. O "unknown markers preserved" do changelog 0.3.0 e para targets de tool-profile, NAO para os templates core. Ritual de reinjecao continua obrigatorio
+- Adotado arch-first no proprio combo: `check-dev-gates --architectural` passa. Criado `DEV/REPEATED_FAILURES.md` (hotspot `src/memory.js` x3 -> investigado e RESOLVIDO: churn era fronteira movel combo-vs-core; fix estrutural = bridge, ja landou 0.12.0). `ACTIVE.md` ganhou `## Structural Prevention` (change class: integration)
+- Verified: `combo-maestro verify` + `orquestrador-maestro verify` passam; hooks **76/80** (template 0.3.3 base=50 + COMBO=26; era 71/80 no 0.2.4, 4 de folga agora); `check-dev-gates --architectural` PASSA (1 warning de recorrencia = reconhecido, nao bloqueia); `npm test` **18/18**
+- Risks: folga de hooks caiu p/ 4 linhas (base do core cresceu); combo audit/quota/statusline ainda raspam log — poderiam consumir `bridge --stdio` e `version --check` (roadmap, nao urgente); telemetria do core = manter OFF; **compact-worklog do core assume newest-LAST, mas o WORKLOG do combo e newest-FIRST — rodar compact arquiva a entrada errada (arquivou esta e mexeu no HANDOFF; revertido a mao)**
+- Next context: avaliar migrar `audit` p/ `version --check` + bridge; revisar folga de hooks se o core crescer o template de novo; decidir ordem canonica do WORKLOG vs compact-worklog
+
 ## 2026-09-03 - memory lint + proposta harvest (gaps do ai-memory)
 
 - Spec: cobrir 2 gaps do ai-memory apontados na auditoria: (2) edge lint de store, (1) cross-session synthesis
@@ -106,20 +130,4 @@
 - Changed: bloco de session-start em `templates/bracal-delegation.rules.md` passou a delegar a ORDEM de leitura ao `PERSISTENCE.md` (evita fonte dupla de verdade) e manter só o gatilho automático, read-once, "não pergunte" e a exceção destrutiva; fallback preservado quando `PERSISTENCE.md` não existe; README com seção nova; versão 0.9.1 -> 0.9.2
 - Verified: `scripts/verify-install.ps1` do main passou; `doctor` com `IssueCount: 0` e zero `Healthy: false`; hooks 76/80; `PERSISTENCE.md` citado em claude/codex/cursor/gemini/AGENTS global; skill `improve-codebase-architecture` instalada em `skill-library/community-skills/`; `combo-maestro verify` passou; `npm test` 6/6
 - Risks: margem de hooks segue 4 linhas (estimativa anterior de 8 estava errada; a base do main dá o mesmo total instalado). RFC 0002 (`ai-memory`) ainda é proposta — nada a fazer no combo.
-
-## 2026-07-16 - adaptação ao Orquestrador 0.1.3 (Grok)
-
-- Spec: atualizar núcleo Orquestrador para 0.1.3 (via GitHub, não publicado no npm) e adaptar combo
-- Núcleo: instalado 0.1.3 do GitHub main (installer + `install-grok-orquestrador.ps1`); backup criado pelo installer; skills novas `skill-lgpd-brasil` e `skill-optimize-images`; Grok CLI integrado (`~/.grok/config.toml`)
-- Changed: broker `grok` (in-session, tier `grok-code-fast-1`) em `delegate.js`; detecção `GROK_HOME`/`XAI_API_KEY`; linha Grok no template de delegação, README e help do bin; versão 0.8.0 -> 0.9.0
-- Blocos COMBO reinjetados em `rules.md`/`hooks.md` (estavam ausentes após reinstalação do núcleo)
-- Verified: `npm test` (EXIT=0); `delegate --cli grok` redireciona in-session; `combo-maestro verify` passou; Grok presente no `rules.md` instalado
-- Risks: Grok CLI é sempre metrado por API xAI — mantido in-session por design; msg genérica de redirect diz "assinatura" (corrigido no texto `how` específico)
-
-## 2026-07-01 - revisão de contrato e cobertura
-
-- Spec: corrigir problemas encontrados na revisão anterior
-- Changed: README reescrito; `init-entrypoint` completado com `HANDOFF` e `VERIFY`; testes de CLI adicionados; help atualizado
-- Verified: `npm test`
-- Risks: `curate`, `budget` e `stale-check` ainda têm cobertura indireta, não dedicada
-- Next context: acompanhar releases do núcleo e reinjetar os blocos COMBO após cada atualização
+- Next context: monitorar releases do núcleo e reinjetar os blocos COMBO após cada atualização

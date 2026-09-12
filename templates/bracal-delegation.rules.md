@@ -19,8 +19,11 @@ Maestro e bracal sao um par dentro do mesmo vendor (sugestao default do tier bar
 
 Nao cruza vendor por default. Cross-vendor so com config explicita.
 
-Antes de delegar, dois filtros. Os dois precisam dar SIM:
+Antes de delegar, tres filtros. Os tres precisam dar SIM:
 
+0. **a classe de risco permite?** (alinhado ao `riskClasses` do core, SKILLS_ROUTER.json). So `trivial` e `local` sao delegaveis. `structural`, `integration`, `security-compliance` e `domain-critical` NUNCA sao bracal — mesmo mecanicos, exigem o maestro (o core roteia esses para deep-interview + preflight + adr antes de codigo).
+   - SIM (delegavel): rename, busca, mapear dir, triagem, edicao mecanica de escopo local, bulk de texto.
+   - NAO (nunca delega): auth/seguranca, migracao de banco, mudanca destrutiva, quebra de API publica, PII/compliance, decisao de arquitetura. Na duvida de classe -> nao delega.
 1. **da pra verificar barato?** Gate deterministico, script de build/lint/test, ou resultado autoevidente.
    - SIM: rename, busca, mapear dir, triagem, edicao mecanica.
    - NAO: gerar logica nova sem gate, decisao de arquitetura, escrever spec, review fino.

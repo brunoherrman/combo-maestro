@@ -14,13 +14,15 @@ const memory = require("../src/memory.js");
 const statusline = require("../src/statusline.js");
 const quota = require("../src/quota.js");
 const { showLog, teamAudit } = require("../src/audit.js");
+const update = require("../src/update.js");
+const { compactWorklog } = require("../src/compact.js");
 
 const VERSION = require("../package.json").version;
 
 function printHelp() {
   console.log(`combo-maestro ${VERSION} - complemento do Orquestrador Maestro
 
-Cobre apenas o que o nucleo (0.1.27) ainda nao faz:
+Cobre apenas o que o nucleo (0.3.3) ainda nao faz:
   - delegacao de bracal cheap-tier (regra injetada)
   - curadoria de worklog human-in-the-loop (mostra o cru, voce aprova)
   - stale-process gate (fingerprint fonte vs processo rodando)
@@ -33,6 +35,14 @@ Aposentado (o nucleo absorveu):
 
 Uso:
   combo-maestro install   [--home-path PATH] [--dry-run]
+  combo-maestro update    [--home-path PATH]
+      reaplica o nucleo (orquestrador-maestro install) e REINJETA os blocos COMBO
+      + roda ambos verify, atomico. Resolve o gotcha: todo core install/update
+      apaga os blocos (confirmado no 0.3.3). npm update fica com voce (avisa se stale).
+  combo-maestro compact-worklog [--project-path PATH] [--keep N] [--dry-run]
+      compacta o WORKLOG respeitando ordem newest-first do combo (o compact do
+      core assume newest-last e arquiva a entrada errada). Arquiva as mais VELHAS
+      e NAO toca no HANDOFF.
   combo-maestro uninstall [--home-path PATH]
   combo-maestro verify    [--home-path PATH]
   combo-maestro stale-check [--project-path PATH] [--watch DIR] [--update]
@@ -165,6 +175,12 @@ function main() {
   switch (command) {
     case "install":
       install(options);
+      return;
+    case "update":
+      update(options);
+      return;
+    case "compact-worklog":
+      compactWorklog(options);
       return;
     case "uninstall":
       uninstall(options);

@@ -2,3 +2,6 @@ node_modules/
 *.log
 *.tgz
 .DS_Store
+
+# core 0.3.x Runtime drops per-project runtime state here (runs.json etc) — not source
+.orquestrador/

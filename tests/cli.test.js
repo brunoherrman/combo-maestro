@@ -315,3 +315,78 @@ test("memory classifyHarvest maps only to valid core observation types", () => {
   assert.equal(memory.classifyHarvest("vamos decidir isso"), "decision");
   assert.equal(memory.classifyHarvest("tem risco de perder dados"), "risk");
 });
+
+test("compact planCompaction archives the oldest entries for either order", () => {
+  const { planCompaction } = require(path.join(repoRoot, "src", "compact.js"));
+  // newest-first (combo convention): oldest are at the bottom.
+  const nf = [
+    { title: "2026-09-10 new", date: "2026-09-10", lines: [] },
+    { title: "2026-09-01 mid", date: "2026-09-01", lines: [] },
+    { title: "2026-07-01 old", date: "2026-07-01", lines: [] }
+  ];
+  let plan = planCompaction(nf, 2);
+  assert.equal(plan.newestFirst, true);
+  assert.deepEqual(plan.kept.map((e) => e.date), ["2026-09-10", "2026-09-01"]);
+  assert.deepEqual(plan.archived.map((e) => e.date), ["2026-07-01"]);
+
+  // newest-last: oldest are at the top.
+  const nl = [
+    { title: "2026-07-01 old", date: "2026-07-01", lines: [] },
+    { title: "2026-09-01 mid", date: "2026-09-01", lines: [] },
+    { title: "2026-09-10 new", date: "2026-09-10", lines: [] }
+  ];
+  plan = planCompaction(nl, 2);
+  assert.equal(plan.newestFirst, false);
+  assert.deepEqual(plan.kept.map((e) => e.date), ["2026-09-01", "2026-09-10"]);
+  assert.deepEqual(plan.archived.map((e) => e.date), ["2026-07-01"]);
+
+  // under the limit: nothing archived.
+  assert.equal(planCompaction(nf, 5).archived.length, 0);
+});
+
+test("compact-worklog CLI archives oldest, keeps newest, leaves HANDOFF untouched", () => {
+  const project = makeTempDir();
+  const dev = path.join(project, "DEV");
+  fs.mkdirSync(path.join(dev, "HANDOFFS"), { recursive: true });
+  const worklog = [
+    "# WORKLOG",
+    "",
+    "## 2026-09-10 - c",
+    "- newest",
+    "",
+    "## 2026-08-01 - b",
+    "- middle",
+    "",
+    "## 2026-07-01 - a",
+    "- oldest"
+  ].join("\n") + "\n";
+  fs.writeFileSync(path.join(dev, "WORKLOG.md"), worklog, "utf8");
+  const handoff = "# Active Handoff\n\n## Latest Work\n\n- Entry: 2026-09-10 - c\n";
+  fs.writeFileSync(path.join(dev, "HANDOFF.md"), handoff, "utf8");
+
+  const res = runCli(["compact-worklog", "--project-path", project, "--keep", "2"]);
+  assert.equal(res.status, 0, res.stderr);
+
+  const wl = read(path.join(dev, "WORKLOG.md"));
+  assert.match(wl, /2026-09-10/);
+  assert.match(wl, /2026-08-01/);
+  assert.doesNotMatch(wl, /2026-07-01/); // oldest archived out
+  const arch = read(path.join(dev, "HANDOFFS", "WORKLOG_ARCHIVE.md"));
+  assert.match(arch, /2026-07-01/);
+  // HANDOFF must be byte-identical (the core tool clobbers it; we must not).
+  assert.equal(read(path.join(dev, "HANDOFF.md")), handoff);
+});
+
+test("delegation rules gate risk classes: only trivial/local are delegable", () => {
+  const tpl = read(path.join(repoRoot, "templates", "bracal-delegation.rules.md"));
+  assert.match(tpl, /classe de risco/i);
+  assert.match(tpl, /trivial.*local/i);
+  assert.match(tpl, /structural|security-compliance|domain-critical/i);
+});
+
+test("help advertises update and compact-worklog", () => {
+  const res = runCli(["--help"]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /combo-maestro update/);
+  assert.match(res.stdout, /combo-maestro compact-worklog/);
+});

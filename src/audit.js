@@ -134,6 +134,17 @@ function teamAudit(options) {
   }
   console.log(`\nMemory do core (projeto): ${mem}`);
 
+  // 4) Saude do nucleo: versao instalada vs latest do npm (core 0.2.7+).
+  const verLine = shellCommandLine("orquestrador-maestro", ["version", "--check"]);
+  const verRes = spawnSync(verLine, { shell: true, encoding: "utf8" });
+  const verOut = ((verRes.stdout || "") + (verRes.stderr || "")).trim();
+  if (verOut) {
+    const stale = /atualiz|desatualiz|dispon|update available/i.test(verOut) &&
+      !/ja esta atualizada|already.*up.?to.?date|== latest/i.test(verOut);
+    const one = verOut.replace(/\s+/g, " ").slice(0, 160);
+    console.log(`\nNucleo: ${one}${stale ? "  <- rode 'combo-maestro update' apos o npm update" : ""}`);
+  }
+
   console.log(
     "\nNota: uso e das sessoes que logam token em arquivo (Claude, Codex)." +
     " Modo A in-session (Haiku/Flash) e runs do AionUI (SQLite proprio) nao entram aqui."
