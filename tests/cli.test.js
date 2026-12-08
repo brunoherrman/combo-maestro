@@ -384,6 +384,101 @@ test("delegation rules gate risk classes: only trivial/local are delegable", () 
   assert.match(tpl, /structural|security-compliance|domain-critical/i);
 });
 
+test("update compares core versions with prereleases ordered correctly", () => {
+  const { compareVersions, parseVersion } = require(path.join(repoRoot, "src", "update.js"));
+  assert.equal(compareVersions("1.1.1", "0.3.5"), 1);
+  assert.equal(compareVersions("0.3.5", "1.0.1"), -1);
+  assert.equal(compareVersions("1.1.1", "1.1.1"), 0);
+  // a prerelease sorts below its own release but above the previous patch
+  assert.equal(compareVersions("1.2.0-rc.4", "1.2.0"), -1);
+  assert.equal(compareVersions("1.2.0-rc.4", "1.1.1"), 1);
+  assert.equal(compareVersions("1.2.0-rc.4", "1.2.0-rc.3"), 1);
+  assert.equal(parseVersion("nao e versao"), null);
+});
+
+test("update picks `update` on core >=1.0.1 and `install` on 0.x", () => {
+  const { coreApplyPlan } = require(path.join(repoRoot, "src", "update.js"));
+  // 0.x has no `update` with migration — `install` is still the right command.
+  assert.equal(coreApplyPlan("0.3.5").command, "install");
+  assert.equal(coreApplyPlan("1.0.0").command, "install");
+  // 1.0.1 moved the canonical path to `update` (migrates root, writes backup).
+  assert.equal(coreApplyPlan("1.0.1").command, "update");
+  assert.deepEqual(coreApplyPlan("1.0.1").args, ["update"]);
+  // 1.1.0+ auto-installs a desktop plugin we never asked for.
+  assert.deepEqual(coreApplyPlan("1.1.1").args, ["update", "--skip-desktop-plugin"]);
+  assert.deepEqual(coreApplyPlan("1.2.0-rc.4").args, ["update", "--skip-desktop-plugin"]);
+  // undetectable version falls back to the conservative path, never crashes
+  assert.equal(coreApplyPlan("").command, "install");
+  assert.equal(coreApplyPlan(undefined).legacy, true);
+});
+
+test("update reports whether the core wiped or kept the COMBO blocks", () => {
+  const { describeBlockState } = require(path.join(repoRoot, "src", "update.js"));
+  const had = { "rules.md": true, "hooks.md": true };
+  assert.match(describeBlockState(had, { "rules.md": false, "hooks.md": false }), /APAGOU/);
+  assert.match(describeBlockState(had, had), /PRESERVOU/);
+  assert.match(
+    describeBlockState({ "rules.md": false, "hooks.md": false }, had),
+    /nenhum bloco COMBO existia/
+  );
+});
+
+test("update reads the two version numbers, not the accented prose around them", () => {
+  const { isStale } = require(path.join(repoRoot, "src", "update.js"));
+  // Verbatim from core 1.2.1 on an up-to-date install. The accented "ja esta
+  // atualizada" used to slip past the prose guard and print a false warning.
+  const upToDate = [
+    "Versão instalada: 1.2.1",
+    "Versão publicada no canal latest: 1.2.1",
+    "A CLI já está atualizada."
+  ].join("\n");
+  assert.equal(isStale(upToDate), false);
+
+  const behind = [
+    "Versão instalada: 1.1.1",
+    "Versão publicada no canal latest: 1.2.1",
+    "Atualização disponível."
+  ].join("\n");
+  assert.equal(isStale(behind), true);
+
+  // Ahead of the channel (local build) is not stale.
+  assert.equal(
+    isStale("Versão instalada: 1.3.0\nVersão publicada no canal latest: 1.2.1"),
+    false
+  );
+
+  // No numbers to compare: fall back to prose, both spellings.
+  assert.equal(isStale("A CLI já está atualizada."), false);
+  assert.equal(isStale("A CLI ja esta atualizada."), false);
+  assert.equal(isStale("update available"), true);
+  assert.equal(isStale(""), false);
+});
+
+test("update separates the core's skill-root budget from real verify failures", () => {
+  const { splitCoreVerifyFailures } = require(path.join(repoRoot, "src", "update.js"));
+  // Verbatim from core 1.2.1 — the budget counts third-party skills we do not own.
+  const budgetOnly = [
+    "Install verification failed:",
+    "  - Native skill root codex is oversized for low-token operation (70 directories > 64): C:\\Users\\X\\.codex\\skills",
+    "  - Native skill root claude is oversized for low-token operation (65 directories > 64): C:\\Users\\X\\.claude\\skills"
+  ].join("\n");
+  let split = splitCoreVerifyFailures(budgetOnly);
+  assert.equal(split.blocking.length, 0);
+  assert.equal(split.advisory.length, 2);
+
+  // A real failure alongside the budget still blocks.
+  split = splitCoreVerifyFailures(
+    budgetOnly + "\n  - rules.md is missing required section AGENTS"
+  );
+  assert.equal(split.blocking.length, 1);
+  assert.match(split.blocking[0], /rules\.md/);
+
+  // Non-zero exit with nothing parseable must never be silently downgraded.
+  split = splitCoreVerifyFailures("");
+  assert.equal(split.advisory.length, 0);
+  assert.equal(split.blocking.length, 1);
+});
+
 test("help advertises update and compact-worklog", () => {
   const res = runCli(["--help"]);
   assert.equal(res.status, 0, res.stderr);
